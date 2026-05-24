@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图片文字识别 OCR</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans SC", sans-serif;
+    background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 50%, #16213e 100%);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    color: #e0e0e0;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 750px;
+    background: rgba(30, 30, 50, 0.85);
+    backdrop-filter: blur(20px);
+    border-radius: 20px;
+    padding: 36px;
+    box-shadow: 0 25px 60px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.08);
+  }
+
+  h1 {
+    text-align: center;
+    font-size: 1.8rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+    background: linear-gradient(135deg, #a78bfa, #60a5fa);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .subtitle {
+    text-align: center;
+    font-size: 0.9rem;
+    color: #888;
+    margin-bottom: 28px;
+  }
+
+  .upload-zone {
+    border: 2px dashed rgba(255,255,255,0.2);
+    border-radius: 14px;
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s;
+    background: rgba(255,255,255,0.03);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .upload-zone:hover,
+  .upload-zone.drag-over {
+    border-color: #a78bfa;
+    background: rgba(167,139,250,0.08);
+    transform: translateY(-1px);
+  }
+
+  .upload-zone.has-image {
+    padding: 24px;
+  }
+
+  .upload-icon {
+    font-size: 3rem;
+    margin-bottom: 14px;
+    display: block;
+    opacity: 0.8;
+  }
+
+  .upload-zone h3 {
+    font-size: 1.1rem;
+    font-weight: 500;
+    margin-bottom: 6px;
+    color: #ccc;
+  }
+
+  .upload-zone p {
+    font-size: 0.85rem;
+    color: #777;
+  }
+
+  #imagePreview {
+    max-width: 100%;
+    max-height: 380px;
+    border-radius: 10px;
+    display: none;
+    margin: 0 auto;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+    flex-wrap: wrap;
+  }
+
+  button {
+    flex: 1;
+    min-width: 120px;
+    padding: 12px 20px;
+    border: none;
+    border-radius: 10px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+
+  button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-recognize {
+    background: linear-gradient(135deg, #7c3aed, #5b21b6);
+    color: #fff;
+  }
+
+  .btn-recognize:hover:not(:disabled) {
+    background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(124,58,237,0.35);
+  }
+
+  .btn-copy {
+    background: rgba(255,255,255,0.08);
+    color: #e0e0e0;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+
+  .btn-copy:hover:not(:disabled) {
+    background: rgba(255,255,255,0.14);
+    border-color: rgba(255,255,255,0.25);
+  }
+
+  .btn-clear {
+    background: rgba(239,68,68,0.15);
+    color: #f87171;
+    border: 1px solid rgba(239,68,68,0.25);
+  }
+
+  .btn-clear:hover:not(:disabled) {
+    background: rgba(239,68,68,0.25);
+  }
+
+  .progress-bar-wrap {
+    height: 6px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 3px;
+    margin-top: 18px;
+    overflow: hidden;
+    display: none;
+  }
+
+  .progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #7c3aed, #a78bfa);
+    border-radius: 3px;
+    transition: width 0.3s;
+  }
+
+  .progress-text {
+    text-align: center;
+    font-size: 0.85rem;
+    color: #999;
+    margin-top: 8px;
+    display: none;
+  }
+
+  .result-section {
+    margin-top: 20px;
+    display: none;
+  }
+
+  .result-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  .result-header span {
+    font-size: 0.85rem;
+    color: #888;
+  }
+
+  .result-box {
+    width: 100%;
+    min-height: 140px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 12px;
+    padding: 18px;
+    color: #e0e0e0;
+    font-size: 0.95rem;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+    resize: vertical;
+    outline: none;
+    font-family: inherit;
+  }
+
+  .toast {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #10b981;
+    color: #fff;
+    padding: 12px 28px;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 0.9rem;
+    box-shadow: 0 8px 30px rgba(16,185,129,0.4);
+    z-index: 999;
+    opacity: 0;
+    transition: opacity 0.35s, transform 0.35s;
+    pointer-events: none;
+  }
+
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(6px);
+  }
+
+  .lang-select {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin-bottom: 20px;
+  }
+
+  .lang-chip {
+    padding: 6px 16px;
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.15);
+    background: transparent;
+    color: #aaa;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .lang-chip.active {
+    background: rgba(167,139,250,0.2);
+    border-color: #a78bfa;
+    color: #c4b5fd;
+  }
+
+  .lang-chip:hover {
+    border-color: rgba(255,255,255,0.3);
+    color: #ddd;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>图片文字识别</h1>
+  <p class="subtitle">上传图片，自动提取文字 · 支持中英文</p>
+
+  <div class="lang-select">
+    <button class="lang-chip active" data-lang="chi_sim+eng">中英混合</button>
+    <button class="lang-chip" data-lang="chi_sim">简体中文</button>
+    <button class="lang-chip" data-lang="eng">English</button>
+  </div>
+
+  <div class="upload-zone" id="uploadZone">
+    <span class="upload-icon">📷</span>
+    <h3>点击上传或拖拽图片到此处</h3>
+    <p>支持 JPG / PNG / WebP / BMP</p>
+    <img id="imagePreview" alt="预览">
+    <input type="file" id="fileInput" accept="image/*" hidden>
+  </div>
+
+  <div class="progress-bar-wrap" id="progressWrap">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+  <p class="progress-text" id="progressText"></p>
+
+  <div class="actions">
+    <button class="btn-recognize" id="btnRecognize" disabled>🔍 开始识别</button>
+    <button class="btn-copy" id="btnCopy" disabled>📋 复制文字</button>
+    <button class="btn-clear" id="btnClear">✕ 清除</button>
+  </div>
+
+  <div class="result-section" id="resultSection">
+    <div class="result-header">
+      <span>识别结果</span>
+    </div>
+    <div class="result-box" id="resultBox" contenteditable="true" placeholder="识别后的文字将显示在这里…"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const uploadZone = document.getElementById('uploadZone');
+  const fileInput = document.getElementById('fileInput');
+  const imagePreview = document.getElementById('imagePreview');
+  const btnRecognize = document.getElementById('btnRecognize');
+  const btnCopy = document.getElementById('btnCopy');
+  const btnClear = document.getElementById('btnClear');
+  const progressWrap = document.getElementById('progressWrap');
+  const progressBar = document.getElementById('progressBar');
+  const progressText = document.getElementById('progressText');
+  const resultSection = document.getElementById('resultSection');
+  const resultBox = document.getElementById('resultBox');
+  const toast = document.getElementById('toast');
+
+  let selectedFile = null;
+  let selectedLang = 'chi_sim+eng';
+  let worker = null;
+
+  // ---- Language selection ----
+  document.querySelectorAll('.lang-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('.lang-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      selectedLang = chip.dataset.lang;
+    });
+  });
+
+  // ---- Worker init ----
+  async function getWorker() {
+    if (worker) return worker;
+    worker = await Tesseract.createWorker(selectedLang, 1, {
+      logger: m => {
+        if (m.status === 'recognizing text') {
+          const pct = Math.round(m.progress * 100);
+          progressBar.style.width = pct + '%';
+          progressText.textContent = `识别中… ${pct}%`;
+        }
+      }
+    });
+    return worker;
+  }
+
+  // ---- Upload ----
+  uploadZone.addEventListener('click', (e) => {
+    if (e.target === imagePreview) return;
+    fileInput.click();
+  });
+
+  fileInput.addEventListener('change', (e) => {
+    if (e.target.files.length) handleFile(e.target.files[0]);
+  });
+
+  uploadZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    uploadZone.classList.add('drag-over');
+  });
+
+  uploadZone.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    uploadZone.classList.remove('drag-over');
+  });
+
+  uploadZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    uploadZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) {
+      handleFile(file);
+    }
+  });
+
+  function handleFile(file) {
+    selectedFile = file;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      imagePreview.src = ev.target.result;
+      imagePreview.style.display = 'block';
+      uploadZone.classList.add('has-image');
+      uploadZone.querySelector('h3').textContent = file.name;
+      uploadZone.querySelector('p').textContent = `${(file.size / 1024).toFixed(1)} KB`;
+      uploadZone.querySelector('.upload-icon').style.display = 'none';
+      btnRecognize.disabled = false;
+      resultBox.textContent = '';
+      resultSection.style.display = 'none';
+      btnCopy.disabled = true;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ---- Recognize ----
+  btnRecognize.addEventListener('click', async () => {
+    if (!selectedFile) return;
+
+    btnRecognize.disabled = true;
+    progressWrap.style.display = 'block';
+    progressText.style.display = 'block';
+    progressBar.style.width = '0%';
+    progressText.textContent = '加载识别引擎…';
+    resultSection.style.display = 'block';
+    resultBox.textContent = '';
+
+    try {
+      const w = await getWorker();
+      await w.setParameters({ tessedit_char_whitelist: '' }); // reset
+      const { data } = await w.recognize(selectedFile);
+      resultBox.textContent = data.text.trim() || '（未识别到文字）';
+      btnCopy.disabled = !data.text.trim();
+    } catch (err) {
+      resultBox.textContent = '识别出错：' + err.message;
+      btnCopy.disabled = true;
+    } finally {
+      btnRecognize.disabled = false;
+      progressWrap.style.display = 'none';
+      progressText.style.display = 'none';
+    }
+  });
+
+  // ---- Copy ----
+  btnCopy.addEventListener('click', async () => {
+    const text = resultBox.textContent;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('已复制到剪贴板');
+    } catch {
+      // Fallback
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('已复制到剪贴板');
+    }
+  });
+
+  // ---- Clear ----
+  btnClear.addEventListener('click', () => {
+    selectedFile = null;
+    fileInput.value = '';
+    imagePreview.style.display = 'none';
+    imagePreview.src = '';
+    uploadZone.classList.remove('has-image');
+    uploadZone.querySelector('h3').textContent = '点击上传或拖拽图片到此处';
+    uploadZone.querySelector('p').textContent = '支持 JPG / PNG / WebP / BMP';
+    uploadZone.querySelector('.upload-icon').style.display = 'block';
+    resultBox.textContent = '';
+    resultSection.style.display = 'none';
+    progressWrap.style.display = 'none';
+    progressText.style.display = 'none';
+    btnRecognize.disabled = true;
+    btnCopy.disabled = true;
+  });
+
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 2200);
+  }
+</script>
+
+</body>
+</html>
